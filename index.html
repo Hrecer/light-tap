@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>轻叩</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+    background: #F4F6FB; color: #2b3a55; padding: 0 18px 18px;
+    user-select: none; -webkit-user-select: none;
+  }
+  /* ---- 自定义标题栏（无边框拖拽区，滚动常驻） ---- */
+  .titlebar {
+    position: sticky; top: 0; z-index: 10;
+    display: flex; align-items: center;
+    height: 52px; margin: 0 -18px 12px; padding: 0 10px 0 16px;
+    background: #fff; border-bottom: 1px solid #eef1f8;
+  }
+  .drag-zone { display: flex; align-items: center; flex: 1; height: 100%; }
+  .titlebar .title h1 { font-size: 24px; font-weight: 800; letter-spacing: 3px; }
+  .titlebar .winbtns { display: flex; gap: 6px; }
+  .wbtn {
+    width: 38px; height: 28px; border: none; border-radius: 8px; font-size: 14px;
+    background: transparent; color: #6a7690; cursor: pointer; transition: .15s;
+  }
+  .wbtn:hover { background: #e9edf6; color: #2b3a55; }
+  .wbtn.close:hover { background: #ff5a5f; color: #fff; }
+  /* ---- 工具条：连点开关 ---- */
+  .toolbar {
+    display: flex; align-items: center; justify-content: flex-end; gap: 8px;
+    margin-bottom: 14px;
+  }
+  #stateLabel { font-size: 12px; font-weight: 600; color: #8a94a8; }
+  #stateLabel.on { color: #22c07e; }
+  #stateLabel.ready { color: #e8a13a; }
+  .toolbar-hint { font-size: 11px; color: #9aa5bb; }
+  .switch { position: relative; width: 46px; height: 26px; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider {
+    position: absolute; inset: 0; background: #cfd6e4; border-radius: 26px; cursor: pointer;
+    transition: .25s;
+  }
+  .slider::before {
+    content:""; position:absolute; width:20px; height:20px; left:3px; top:3px;
+    background:#fff; border-radius:50%; transition:.25s; box-shadow:0 1px 3px rgba(0,0,0,.2);
+  }
+  input:checked + .slider { background: linear-gradient(135deg,#22c07e,#2ed08c); }
+  input:checked + .slider::before { transform: translateX(20px); }
+
+  .card {
+    background:#fff; border-radius:14px; padding:14px 16px; margin-bottom:12px;
+    box-shadow: 0 2px 8px rgba(40,60,100,.06);
+  }
+  .card h2 {
+    font-size: 12px; color:#7a86a0; font-weight:600; letter-spacing:1px;
+    margin-bottom:12px; display:flex; align-items:center; gap:6px;
+  }
+  .card h2::before { content:""; width:3px; height:12px; border-radius:3px;
+    background:linear-gradient(180deg,#4e7cff,#7a5cff); }
+  .row { display:flex; align-items:center; gap:10px; margin-bottom:10px; }
+  .row:last-child { margin-bottom:0; }
+  .row label { font-size:13px; color:#3a4a6b; flex:1; }
+  .row label small { display:block; font-size:10px; color:#9aa5bb; margin-top:2px; }
+  select, input[type=number] {
+    width:110px; padding:6px 8px; border:1px solid #e2e7f0; border-radius:8px;
+    font-size:13px; color:#2b3a55; background:#f8faff; outline:none;
+  }
+  input[type=number] { width:78px; }
+  select:focus, input:focus { border-color:#7a5cff; }
+  .check { display:flex; align-items:center; gap:6px; font-size:12px; color:#3a4a6b; }
+  .check input { accent-color:#7a5cff; }
+  .tip { font-size:11px; color:#9aa5bb; line-height:1.7; margin-top:10px; }
+</style>
+</head>
+<body>
+  <div class="titlebar">
+    <div class="drag-zone pywebview-drag-region">
+      <div class="title"><h1>轻叩·连点器</h1></div>
+    </div>
+    <div class="winbtns">
+      <button class="wbtn" id="minBtn" title="最小化">─</button>
+      <button class="wbtn close" id="closeBtn" title="关闭">✕</button>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <span id="stateLabel">未开启</span>
+    <label class="switch"><input type="checkbox" id="armedSwitch"><span class="slider"></span></label>
+    <span class="toolbar-hint">连点开关</span>
+  </div>
+
+  <!-- 模式 -->
+  <div class="card">
+    <h2>连点模式</h2>
+    <div class="row">
+      <label>触发方式</label>
+      <select id="mode">
+        <option value="hotkey">快捷键开关</option>
+        <option value="hold">长按触发</option>
+      </select>
+    </div>
+    <div class="row" id="trigRow">
+      <label>快捷键开关<small>需先在上方开启连点</small></label>
+      <select id="toggleHotkey"></select>
+    </div>
+    <div class="row">
+      <label>鼠标按键<small>长按模式下，按住该键即连点</small></label>
+      <select id="button">
+        <option value="left">左键</option>
+        <option value="right">右键</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- 间隔 -->
+  <div class="card">
+    <h2>点击间隔</h2>
+    <div class="row">
+      <label>固定间隔<small>固定连点速度；漂移触发时使用漂移间隔</small></label>
+      <input type="number" id="intervalMs" min="1" max="60000" /> <span style="font-size:11px;color:#9aa5bb">ms</span>
+    </div>
+  </div>
+
+  <!-- 高级功能 -->
+  <div class="card">
+    <h2>高级功能</h2>
+    <div class="row">
+      <label>间隔漂移<small>按概率将点击间隔替换为区间内随机值</small></label>
+      <label class="check"><input type="checkbox" id="randEnabled" /> 启用</label>
+    </div>
+    <div class="row">
+      <label>漂移触发概率<small>每次点击触发漂移的概率</small></label>
+      <input type="number" id="driftPct" min="0" max="100" /> <span style="font-size:11px;color:#9aa5bb">%</span>
+    </div>
+    <div class="row">
+      <label>漂移下偏<small>间隔最多比固定间隔小多少</small></label>
+      <input type="number" id="driftDown" min="0" max="60000" /> <span style="font-size:11px;color:#9aa5bb">ms</span>
+    </div>
+    <div class="row">
+      <label>漂移上偏<small>间隔最多比固定间隔大多少</small></label>
+      <input type="number" id="driftUp" min="0" max="60000" /> <span style="font-size:11px;color:#9aa5bb">ms</span>
+    </div>
+    <div class="row">
+      <label>漏点概率<small>偶发漏掉一次点击</small></label>
+      <input type="number" id="missPct" min="0" max="100" /> <span style="font-size:11px;color:#9aa5bb">%</span>
+    </div>
+  </div>
+
+  <!-- 紧急停止 -->
+  <div class="card">
+    <h2>紧急停止</h2>
+    <div class="row">
+      <label>强制退出 快捷键<small>任何时候都生效，并自动关闭连点开关</small></label>
+      <select id="forceHotkey"></select>
+    </div>
+  </div>
+
+  <div class="tip">
+    提示：使用 快捷键开关 或 长按 前，需先开启顶部连点总开关。
+    若无法退出，可按 强退快捷键 立即停用。
+  </div>
+
+<script>
+const $ = id => document.getElementById(id);
+const TOGGLE_PRESETS = ["F","F1","F2","F7","F8","F9","F10","F6","F12","Ctrl+F8","Ctrl+F9","Ctrl+F10","Ctrl+Alt+F9"];
+const FORCE_PRESETS = ["F11","F10","F9","F12","ScrollLock"];
+
+function fill(sel, list, val){
+  sel.innerHTML = list.map(o=>`<option value="${o}" ${o===val?"selected":""}>${o}</option>`).join("");
+}
+
+function init(api){
+  async function load(){
+    const s = await api.get_settings();
+    $("mode").value = s.mode;
+    $("button").value = s.button;
+    $("intervalMs").value = s.interval_ms;
+    $("randEnabled").checked = s.rand_enabled;
+    $("driftPct").value = s.drift_pct;
+    $("driftDown").value = s.drift_down_ms;
+    $("driftUp").value = s.drift_up_ms;
+    $("missPct").value = s.miss_pct;
+    fill($("toggleHotkey"), TOGGLE_PRESETS, s.toggle_hotkey);
+    fill($("forceHotkey"), FORCE_PRESETS, s.force_hotkey);
+    $("armedSwitch").checked = s.armed;
+    syncMode();
+  }
+
+  function syncMode(){
+    // 长按模式下无快捷键设置项（按住所选鼠标键即连点）
+    $("trigRow").style.display = $("mode").value==="hotkey" ? "" : "none";
+  }
+
+  $("mode").onchange = ()=>{ syncMode(); push(); };
+  $("button").onchange = push;
+  $("toggleHotkey").onchange = push;
+  $("forceHotkey").onchange = push;
+
+  function syncHotkeys(s){
+    // 后端会因"开关键与强退键冲突"自动更正强退键，需回填界面避免显示与实际不一致
+    if (!s) return;
+    if (s.toggle_hotkey && s.toggle_hotkey !== $("toggleHotkey").value)
+      $("toggleHotkey").value = s.toggle_hotkey;
+    if (s.force_hotkey && s.force_hotkey !== $("forceHotkey").value)
+      $("forceHotkey").value = s.force_hotkey;
+  }
+
+  let pushTimer=null;
+  function push(){
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(async ()=>{
+      const s = await api.apply_settings({
+        mode: $("mode").value, button: $("button").value,
+        interval_ms: +$("intervalMs").value||100,
+        rand_enabled: $("randEnabled").checked,
+        drift_pct: +$("driftPct").value||0,
+        drift_down_ms: +$("driftDown").value||0,
+        drift_up_ms: +$("driftUp").value||0,
+        miss_pct: +$("missPct").value||0,
+        toggle_hotkey: $("toggleHotkey").value,
+        force_hotkey: $("forceHotkey").value,
+      });
+      syncHotkeys(s);
+    }, 300);
+  }
+
+  ["intervalMs","driftPct","driftDown","driftUp","missPct"].forEach(id=>{
+    $(id).oninput = push;
+  });
+  $("randEnabled").onchange = push;
+
+  $("armedSwitch").onchange = async ()=>{ await api.set_armed($("armedSwitch").checked); };
+  $("minBtn").onclick  = ()=>{ api.minimize(); };
+  $("closeBtn").onclick = ()=>{ api.close(); };
+
+  async function poll(){
+    try {
+      const st = await api.get_status();
+      const lbl = $("stateLabel");
+      if (st.run){ lbl.textContent="连点中"; lbl.className="on"; }
+      else if (st.armed){ lbl.textContent="等待触发"; lbl.className="ready"; }
+      else { lbl.textContent="未开启"; lbl.className=""; }
+      if (st.armed !== $("armedSwitch").checked) $("armedSwitch").checked = st.armed;
+    } catch(e){}
+  }
+  setInterval(poll, 300);
+  load();
+}
+
+// 等待 pywebview API 注入完成后再初始化。
+// 注意：pywebviewready 事件可能在脚本执行前就已触发，仅靠监听该事件存在时序竞态，
+// 因此额外加一个轮询兜底，避免两种时序下都错过导致界面按钮全部失灵。
+let booted = false;
+function boot(api){
+  if (booted || !api) return;
+  booted = true;
+  init(api);
+}
+function waitForApi(){
+  window.addEventListener('pywebviewready', ()=>{
+    if (window.pywebview && window.pywebview.api) boot(window.pywebview.api);
+  }, {once:true});
+  let tries = 0;
+  (function pollApi(){
+    if (booted) return;
+    if (window.pywebview && window.pywebview.api){ boot(window.pywebview.api); return; }
+    if (tries++ < 200) setTimeout(pollApi, 50);
+  })();
+}
+waitForApi();
+</script>
+</body>
+</html>
