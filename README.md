@@ -43,4 +43,4 @@ LightTap/
 
 ## 许可证
 
-本项目采用 Apache License 2.0 许可协议，详见 [LICENSE](LICENSE)。
+本项目采用 [MIT License](LICENSE) 授权。
